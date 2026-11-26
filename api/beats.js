@@ -2,12 +2,13 @@ const { supabasePublic, supabaseAdmin } = require("../conexion");
 const express = require("express");
 const multer = require("multer");
 const path = require("path");
+const requireAdmin = require("../middleware/requireAdmin");
 
 const router = express.Router();
 const storage =  multer.memoryStorage();
 const upload = multer({ storage });
 
-router.post("/", upload.fields([{ name: "audio" }, { name: "imagen_beat" }]), async (req, res) => {
+router.post("/", requireAdmin, upload.fields([{ name: "audio" }, { name: "imagen_beat" }]), async (req, res) => {
     try {
         const { nombre_beat, precio, disponible_beat } = req.body;
         const file = req.files["audio"]?.[0];
@@ -75,5 +76,60 @@ router.get("/getBeats", async (req, res) => {
   }
 });
 
+// Marcar como agotado / disponible
+router.patch("/:id", requireAdmin, async (req, res) => {
+  try {
+    const { disponible_beat } = req.body;
+    if (typeof disponible_beat !== "boolean") {
+      return res.status(400).json({ error: "disponible_beat debe ser true o false" });
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from("beats")
+      .update({ disponible_beat })
+      .eq("id_beat", req.params.id)
+      .select()
+      .single();
+
+    if (error) throw error;
+    res.json(data);
+  } catch (err) {
+    console.error("Error actualizando beat:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Saca el nombre del archivo de una URL pública del bucket "beats"
+const archivoDelBucket = (url) => {
+  const marca = "/object/public/beats/";
+  const i = (url || "").indexOf(marca);
+  return i === -1 ? null : decodeURIComponent(url.slice(i + marca.length).split("?")[0]);
+};
+
+// Eliminar beat (fila + archivos de audio e imagen)
+router.delete("/:id", requireAdmin, async (req, res) => {
+  try {
+    const { data: beat, error } = await supabaseAdmin
+      .from("beats")
+      .delete()
+      .eq("id_beat", req.params.id)
+      .select("url_beat, imagen_beat")
+      .single();
+
+    if (error) throw error;
+
+    const archivos = [archivoDelBucket(beat.url_beat), archivoDelBucket(beat.imagen_beat)].filter(Boolean);
+    if (archivos.length) {
+      const { error: storageError } = await supabaseAdmin.storage.from("beats").remove(archivos);
+      // El beat ya se borró; si fallan los archivos solo lo registramos
+      if (storageError) console.error("No se pudieron borrar los archivos:", storageError);
+    }
+
+    res.json({ message: "Beat eliminado" });
+  } catch (err) {
+    console.error("Error eliminando beat:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
 
 module.exports = router;

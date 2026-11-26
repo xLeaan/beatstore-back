@@ -2,12 +2,13 @@ const { supabasePublic, supabaseAdmin } = require("../conexion");
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
+const requireAdmin = require('../middleware/requireAdmin');
 
 const router = express.Router();
 const storage =  multer.memoryStorage();
 const upload = multer({ storage });
 
-router.post('/', upload.fields([{ name: 'imagen_show' }]), async (req, res) => {
+router.post('/', requireAdmin, upload.fields([{ name: 'imagen_show' }]), async (req, res) => {
     try {
         const { nombre_show, fecha_show, lugar_show, url_show } = req.body;
         const imagen_show = req.files['imagen_show']?.[0];
