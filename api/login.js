@@ -1,9 +1,9 @@
-const { supabasePublic, supabaseAdmin } = require("../conexion");
+const { supabaseAdmin, crearClienteAuth } = require("../conexion");
 
 module.exports = async (req, res) => {
   const { loginemail, logincontrasena } = req.body;
 
-  const { data, error } = await supabaseAdmin.auth.signInWithPassword({
+  const { data, error } = await crearClienteAuth().auth.signInWithPassword({
     email: loginemail,
     password: logincontrasena,
   });

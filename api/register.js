@@ -1,4 +1,4 @@
-const { supabasePublic, supabaseAdmin } = require("../conexion");
+const { supabaseAdmin, crearClienteAuth } = require("../conexion");
 
 module.exports = async (req, res) => {
   if (req.method !== "POST") {
@@ -7,9 +7,10 @@ module.exports = async (req, res) => {
 
   console.log("body: ", req.body)
 
-  const { nombre, apellido, email, contrasena, admin } = req.body
+  // "admin" se ignora a propósito: los admins solo se asignan desde Supabase
+  const { nombre, apellido, email, contrasena } = req.body
 
-  const { data: { user }, error } = await supabaseAdmin.auth.signUp({
+  const { data: { user }, error } = await crearClienteAuth().auth.signUp({
     email,
     password: contrasena,
   })
@@ -23,13 +24,14 @@ module.exports = async (req, res) => {
 
 
   // 2. Insertar datos extra en tu tabla "usuarios"
-  const { error: insertError } = await supabasePublic.from("usuarios").insert([
+  // Con service role: así la tabla usuarios no necesita permitir inserts anónimos
+  const { error: insertError } = await supabaseAdmin.from("usuarios").insert([
     {
       id: user.id,
       email: user.email,
       nombre,
       apellido,
-      admin: admin || false,
+      admin: false,
     },
   ])
 

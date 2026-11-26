@@ -15,4 +15,12 @@ const supabaseAdmin = createClient(supabaseUrl, supabaseServiceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false }
 });
 
-module.exports = { supabasePublic, supabaseAdmin };
+// Cliente desechable para signIn / signUp. Esas llamadas guardan la sesión del
+// usuario dentro del cliente; si se hicieran con supabaseAdmin, todas sus consultas
+// siguientes irían con el token de ese usuario (y RLS) en vez del service role.
+const crearClienteAuth = () =>
+  createClient(supabaseUrl, supabaseAnonKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+module.exports = { supabasePublic, supabaseAdmin, crearClienteAuth };

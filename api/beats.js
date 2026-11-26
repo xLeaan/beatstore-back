@@ -88,11 +88,11 @@ router.patch("/:id", requireAdmin, async (req, res) => {
       .from("beats")
       .update({ disponible_beat })
       .eq("id_beat", req.params.id)
-      .select()
-      .single();
+      .select();
 
     if (error) throw error;
-    res.json(data);
+    if (!data.length) return res.status(404).json({ error: "El beat no existe o ya fue eliminado" });
+    res.json(data[0]);
   } catch (err) {
     console.error("Error actualizando beat:", err);
     res.status(500).json({ error: err.message });
@@ -109,15 +109,16 @@ const archivoDelBucket = (url) => {
 // Eliminar beat (fila + archivos de audio e imagen)
 router.delete("/:id", requireAdmin, async (req, res) => {
   try {
-    const { data: beat, error } = await supabaseAdmin
+    const { data: borrados, error } = await supabaseAdmin
       .from("beats")
       .delete()
       .eq("id_beat", req.params.id)
-      .select("url_beat, imagen_beat")
-      .single();
+      .select("url_beat, imagen_beat");
 
     if (error) throw error;
+    if (!borrados.length) return res.status(404).json({ error: "El beat no existe o ya fue eliminado" });
 
+    const beat = borrados[0];
     const archivos = [archivoDelBucket(beat.url_beat), archivoDelBucket(beat.imagen_beat)].filter(Boolean);
     if (archivos.length) {
       const { error: storageError } = await supabaseAdmin.storage.from("beats").remove(archivos);
