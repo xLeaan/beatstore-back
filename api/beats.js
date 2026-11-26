@@ -76,35 +76,81 @@ router.get("/getBeats", async (req, res) => {
   }
 });
 
-// Marcar como agotado / disponible
-router.patch("/:id", requireAdmin, async (req, res) => {
-  try {
-    const { disponible_beat } = req.body;
-    if (typeof disponible_beat !== "boolean") {
-      return res.status(400).json({ error: "disponible_beat debe ser true o false" });
-    }
-
-    const { data, error } = await supabaseAdmin
-      .from("beats")
-      .update({ disponible_beat })
-      .eq("id_beat", req.params.id)
-      .select();
-
-    if (error) throw error;
-    if (!data.length) return res.status(404).json({ error: "El beat no existe o ya fue eliminado" });
-    res.json(data[0]);
-  } catch (err) {
-    console.error("Error actualizando beat:", err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
 // Saca el nombre del archivo de una URL pública del bucket "beats"
 const archivoDelBucket = (url) => {
   const marca = "/object/public/beats/";
   const i = (url || "").indexOf(marca);
   return i === -1 ? null : decodeURIComponent(url.slice(i + marca.length).split("?")[0]);
 };
+
+// Editar beat: nombre, precio, disponibilidad y/o imagen (todos opcionales).
+// Acepta JSON o multipart (cuando viene una imagen nueva en "imagen_beat").
+router.patch("/:id", requireAdmin, upload.single("imagen_beat"), async (req, res) => {
+  try {
+    const { nombre_beat, precio, disponible_beat } = req.body;
+    const cambios = {};
+
+    if (nombre_beat !== undefined) {
+      if (!String(nombre_beat).trim()) return res.status(400).json({ error: "El nombre no puede estar vacío" });
+      cambios.nombre_beat = String(nombre_beat).trim();
+    }
+    if (precio !== undefined) {
+      const n = Number(precio);
+      if (!Number.isFinite(n) || n < 0) return res.status(400).json({ error: "El precio debe ser un número válido" });
+      cambios.precio = n;
+    }
+    if (disponible_beat !== undefined) {
+      // En multipart llega como texto
+      const valor = disponible_beat === true || disponible_beat === "true"
+        ? true
+        : disponible_beat === false || disponible_beat === "false" ? false : null;
+      if (valor === null) return res.status(400).json({ error: "disponible_beat debe ser true o false" });
+      cambios.disponible_beat = valor;
+    }
+
+    // Imagen nueva: se sube primero y la anterior se borra al final
+    let imagenAnterior = null;
+    if (req.file) {
+      if (!req.file.mimetype.startsWith("image/")) {
+        return res.status(400).json({ error: "El archivo debe ser una imagen" });
+      }
+      const { data: actual, error: actualError } = await supabaseAdmin
+        .from("beats").select("imagen_beat").eq("id_beat", req.params.id);
+      if (actualError) throw actualError;
+      if (!actual.length) return res.status(404).json({ error: "El beat no existe o ya fue eliminado" });
+      imagenAnterior = archivoDelBucket(actual[0].imagen_beat);
+
+      const imagenName = `${Date.now()}-${req.file.originalname}`;
+      const { error: uploadError } = await supabaseAdmin.storage
+        .from("beats")
+        .upload(imagenName, req.file.buffer, { contentType: req.file.mimetype });
+      if (uploadError) throw uploadError;
+
+      cambios.imagen_beat = supabaseAdmin.storage.from("beats").getPublicUrl(imagenName).data.publicUrl;
+    }
+
+    if (!Object.keys(cambios).length) return res.status(400).json({ error: "No hay cambios para guardar" });
+
+    const { data, error } = await supabaseAdmin
+      .from("beats")
+      .update(cambios)
+      .eq("id_beat", req.params.id)
+      .select();
+
+    if (error) throw error;
+    if (!data.length) return res.status(404).json({ error: "El beat no existe o ya fue eliminado" });
+
+    if (imagenAnterior) {
+      const { error: removeError } = await supabaseAdmin.storage.from("beats").remove([imagenAnterior]);
+      if (removeError) console.error("No se pudo borrar la imagen anterior:", removeError);
+    }
+
+    res.json(data[0]);
+  } catch (err) {
+    console.error("Error actualizando beat:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
 
 // Eliminar beat (fila + archivos de audio e imagen)
 router.delete("/:id", requireAdmin, async (req, res) => {
