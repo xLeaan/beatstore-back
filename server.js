@@ -6,6 +6,7 @@ const login = require("./api/login")
 const beats = require("./api/beats")
 const shows = require("./api/shows")
 const acerca = require("./api/acerca")
+const wompi = require("./api/wompi")
 
 const app = express()
 app.use(cors({
@@ -26,11 +27,7 @@ app.use("/api/beats", beats)
 app.use("/api/shows", shows)
 app.use("/api/acerca", acerca)
 
-app.post("/api/epayco/confirm", (req, res) => {
-  console.log("Confirmación de ePayco recibida:", req.body);
-
-  res.send("ok");
-})
+app.use("/api/wompi", wompi)
 
 app.listen(5000, () => console.log("Backend en http://localhost:5000"))
 
